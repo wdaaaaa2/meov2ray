@@ -10,7 +10,8 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.2.0
-  dynamic_color: ^1.7.0
+  dynamic_color: 1.7.0
+
 
 dev_dependencies:
   flutter_test:
