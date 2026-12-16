@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'نام تگ برای انتشار (مثلاً v1.0.0)'
+        required: true
+        default: 'v1.0.0'
 
 permissions:
   contents: write
@@ -16,16 +22,20 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.27.0'
           channel: stable
           cache: true
 
-      - run: flutter pub get
+      - name: Install dependencies
+        run: flutter pub get
 
-      - run: flutter build windows --release
+      - name: Build Windows
+        run: flutter build windows --release
 
-      - name: Zip Windows build
+      - name: Package Windows zip
         shell: pwsh
-        run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath client-windows.zip
+        run: |
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath client-windows.zip
 
       - uses: actions/upload-artifact@v4
         with:
@@ -44,14 +54,17 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.27.0'
           channel: stable
           cache: true
 
-      - run: flutter pub get
+      - name: Install dependencies
+        run: flutter pub get
 
-      - run: flutter build apk --release
+      - name: Build APK
+        run: flutter build apk --release
 
-      - name: Copy APK
+      - name: Rename APK
         run: cp build/app/outputs/flutter-apk/app-release.apk app-release.apk
 
       - uses: actions/upload-artifact@v4
@@ -70,6 +83,7 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           files: |
             dist/client-windows.zip
             dist/app-release.apk
