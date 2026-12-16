@@ -5,46 +5,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'نام تگ برای انتشار (مثلاً v1.0.0)'
-        required: true
-        default: 'v1.0.0'
 
 permissions:
   contents: write
 
 jobs:
-  windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.27.0'
-          channel: stable
-          cache: true
-
-      - name: Generate platform folders
-        run: flutter create --platforms=windows --org com.meov2ray --project-name meov2ray .
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Build Windows
-        run: flutter build windows --release
-
-      - name: Package Windows zip
-        shell: pwsh
-        run: |
-          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath client-windows.zip
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: client-windows
-          path: client-windows.zip
-
   android:
     runs-on: ubuntu-latest
     steps:
@@ -57,45 +22,62 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.27.0'
+          flutter-version: '3.27.4'
           channel: stable
           cache: true
 
-      - name: Generate platform folders
-        run: flutter create --platforms=android --org com.meov2ray --project-name meov2ray .
-
-      - name: Set applicationId
+      - name: Generate Android platform
         run: |
-          sed -i 's/applicationId = "[^"]*"/applicationId = "com.meov2ray.client"/' android/app/build.gradle.kts 2>/dev/null || true
-          sed -i 's/applicationId "[^"]*"/applicationId "com.meov2ray.client"/' android/app/build.gradle 2>/dev/null || true
+          flutter create --platforms=android --org com.meov2ray .
+          sed -i 's/com.meov2ray.meov2ray/com.meov2ray.client/g' android/app/build.gradle*
 
-      - name: Install dependencies
-        run: flutter pub get
+      - run: flutter pub get
 
-      - name: Build APK
-        run: flutter build apk --release
-
-      - name: Rename APK
-        run: cp build/app/outputs/flutter-apk/app-release.apk app-release.apk
+      - run: flutter build apk --release
 
       - uses: actions/upload-artifact@v4
         with:
-          name: client-android
-          path: app-release.apk
+          name: android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.4'
+          channel: stable
+          cache: true
+
+      - name: Generate Windows platform
+        run: flutter create --platforms=windows .
+
+      - run: flutter pub get
+
+      - run: flutter build windows --release
+
+      - name: Zip Windows build
+        shell: pwsh
+        run: Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath client-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-zip
+          path: client-windows.zip
 
   release:
-    needs: [windows, android]
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [android, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
-          merge-multiple: true
 
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           files: |
-            dist/client-windows.zip
-            dist/app-release.apk
-          generate_release_notes: true
+            dist/**/app-release.apk
+            dist/**/client-windows.zip
